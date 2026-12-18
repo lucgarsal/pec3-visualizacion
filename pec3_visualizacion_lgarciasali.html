@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dos hoteles, dos veranos</title>
+<meta name="description" content="Precio, llegadas y estancia en un hotel de Lisboa y otro del Algarve durante 2016.">
+<link rel="icon" href="data:,">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.9/dist/chart.umd.min.js"></script>
+<style>
+  /* Colores fijos de la web: un color por hotel y grises para todo lo demás */
+  :root {
+    --city: #2B6CB0;
+    --resort: #DD6B20;
+    --tinta: #1A202C;
+    --gris: #4A5568;
+    --linea: #E2E8F0;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: #fff;
+    color: var(--tinta);
+    font: 1.0625rem/1.65 system-ui, "Segoe UI", Roboto, sans-serif;
+  }
+
+  /* Columna única de lectura */
+  header, main { max-width: 760px; margin: 0 auto; padding: 0 20px; }
+
+  h1, h2, h3 { font-family: Georgia, "Times New Roman", serif; line-height: 1.25; text-wrap: balance;
+    font-variant-numeric: lining-nums; }
+  h1 { font-size: clamp(2.1rem, 6vw, 3rem); margin: 0 0 1.25rem; }
+  h2 { font-size: 1.75rem; margin: 0 0 1rem; }
+  h3 { font-size: 1.25rem; margin: 0 0 .35rem; }
+  p  { margin: 0 0 1.1rem; }
+  a  { color: inherit; }
+
+  main { padding-bottom: 6rem; }
+  header { padding-top: 5rem; }
+  .big-idea { font: italic 1.3rem/1.55 Georgia, "Times New Roman", serif; margin-bottom: 1.5rem; }
+  .firma { color: var(--gris); font-size: .95rem; }
+
+  section { margin-top: 5rem; }
+
+  /* Texto justificado solo en los párrafos del cuerpo y la Big Idea, y solo en pantallas anchas.
+     Las notas, las medidas de los gráficos, las tablas y los títulos quedan a la izquierda. */
+  @media (min-width: 600px) {
+    .big-idea, section > p:not(.nota) { text-align: justify; hyphens: auto; }
+  }
+
+  /* Separación antes de la sección final */
+  #metodologia { margin-top: 6rem; padding-top: 4rem; border-top: 1px solid var(--linea); }
+
+  /* Tablas: solo líneas horizontales finas */
+  table { width: 100%; border-collapse: collapse; font-size: .92rem; line-height: 1.4; }
+  caption { text-align: left; font-weight: 600; padding-bottom: .6rem; }
+  th, td { text-align: left; vertical-align: top; padding: .5rem .75rem .5rem 0; border-bottom: 1px solid var(--linea); }
+  th:last-child, td:last-child { padding-right: 0; }
+  thead th { color: var(--gris); font-weight: 600; }
+  tbody th { font-weight: 400; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  thead .num { white-space: normal; }
+
+  .resumen { margin: 2rem 0; }
+  .resumen strong { display: block; font-size: 1.35rem; line-height: 1.3; }
+  .resumen tbody th { width: 38%; }
+  .resumen thead th { white-space: nowrap; }
+  @media (max-width: 599px) { .resumen .marca { margin-right: 5px; } .resumen tbody th { width: 34%; } }
+  ul { padding-left: 1.2rem; }
+  li { margin-bottom: .7rem; }
+  table + table { margin-top: 1.5rem; }
+  .codigo { font-family: Consolas, "Courier New", monospace; font-size: .9em; }
+  .nota { color: var(--gris); font-size: .9rem; line-height: 1.5; margin-top: .8rem; }
+
+  /* Gráficos: título activo, qué se mide, lienzo y datos desplegables */
+  figure { margin: 2.25rem 0 0; }
+  .medida { color: var(--gris); font-size: .95rem; margin-bottom: 1rem; }
+  .lienzo { position: relative; height: 400px; overflow: hidden; }
+  .paneles { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; }
+  .panel { font-weight: 700; margin-bottom: .5rem; }
+  .marca { display: inline-block; width: 10px; height: 10px; margin-right: 8px; }
+  .marca.city { background: var(--city); border-radius: 50%; }
+  .marca.resort { background: var(--resort); }
+  @media (max-width: 599px) { .paneles { grid-template-columns: 1fr; } }
+  details { margin-top: .75rem; font-size: .92rem; }
+  summary { color: var(--gris); cursor: pointer; padding: .35rem 0; }
+  figure + p { margin-top: 2rem; }
+
+  /* Aviso que solo aparece si algo no se puede cargar */
+  #aviso { border-left: 3px solid var(--gris); padding-left: 1rem; margin-top: 2rem; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Dos hoteles, dos veranos</h1>
+  <p class="big-idea">En el Algarve, el verano no llena el hotel de más huéspedes: los retiene el doble
+    de noches y les cobra hasta cuatro veces más, mientras que en Lisboa el precio y la estancia cambian
+    mucho menos a lo largo del año.</p>
+  <p class="firma">Lucía García Salido · Máster en Ciencia de Datos, UOC · 16 de diciembre de 2026</p>
+  <p id="aviso" role="alert" hidden></p>
+</header>
+
+<main>
+
+  <!-- CONTEXTO -->
+  <section id="contexto">
+    <h2>Un mismo país, dos destinos</h2>
+    <p>Los datos recogen las reservas de dos hoteles portugueses entre julio de 2015 y agosto de 2017:
+      un hotel urbano de Lisboa (<em>City Hotel</em>) y un complejo vacacional del Algarve
+      (<em>Resort Hotel</em>). Los publicaron Antonio, Almeida y Nunes en 2019.</p>
+    <p>Para comparar un mes con otro hace falta un año entero, y 2016 es el único completo. El registro
+      de 2015 empieza en julio y, en el City Hotel, sus dos primeros meses están incompletos; el de 2017
+      termina en agosto. Por eso todos los gráficos se refieren <strong>solo a 2016</strong>.</p>
+    <p>Antes del análisis se descartaron los registros inverosímiles o incoherentes: 2.212 de 119.390
+      reservas, el 1,9&nbsp;%.</p>
+    <table id="tabla-limpieza">
+      <caption>Limpieza de los datos, paso a paso</caption>
+      <thead>
+        <tr><th scope="col">Criterio</th><th scope="col">Motivo</th>
+            <th scope="col" class="num">Eliminadas</th><th scope="col" class="num">Restantes</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+    <p class="nota">Los criterios con «&lt;» o «&gt;» indican lo que se conserva; los demás, lo que se
+      elimina. <em>Adults</em>, <em>children</em> y <em>babies</em> son los adultos, niños y bebés de cada
+      reserva; <em>adr</em>, su tarifa media diaria.</p>
+  </section>
+
+  <!-- EL PRECIO -->
+  <section id="precio">
+    <h2>El precio</h2>
+    <p>La tarifa media diaria (<abbr title="average daily rate">ADR</abbr>) es el precio medio por
+      noche de cada reserva. En enero, la mitad de las reservas del Resort no superaba los 45&nbsp;€ por
+      noche. En agosto, esa mediana llegaba a 197,94&nbsp;€.</p>
+    <figure>
+      <h3>La tarifa del Resort se multiplica por 4,4 entre enero y agosto; la del City, por 1,5 como máximo</h3>
+      <p class="medida">ADR mediana por mes de llegada, en euros por habitación y noche. 2016.</p>
+      <div class="lienzo"><canvas id="grafico-precio" role="img" aria-label="Gráfico de líneas con la tarifa mediana de cada mes de 2016. En el Resort Hotel sube de 45 euros en enero a 197,94 en agosto y baja a 48 en noviembre. En el City Hotel va de 78,30 euros en enero a 117 en septiembre."></canvas></div>
+      <details><summary>Ver los datos en una tabla</summary><table id="datos-precio"></table></details>
+    </figure>
+    <p>El City parte de una tarifa más alta y también se encarece, pero mucho menos: de 78,30&nbsp;€ en enero a
+      117&nbsp;€ en septiembre. El Resort es el más barato de los dos durante diez meses y solo lo supera en
+      julio y agosto.</p>
+  </section>
+
+  <!-- LLEGADAS -->
+  <section id="llegadas">
+    <h2>Pero no llegan más huéspedes</h2>
+    <p>Un precio tan alto haría esperar un hotel con más llegadas que nunca. Los datos cuentan reservas, no
+      personas, y en el Resort apuntan en otra dirección: descontadas las cancelaciones, junio (966) y julio
+      (967) son, después de enero, los meses con menos reservas del año.</p>
+    <figure>
+      <h3>El verano no trae más reservas al Resort: los tres meses quedan por debajo de su media mensual</h3>
+      <p class="medida">Reservas efectivas (no canceladas) por mes de llegada. 2016.</p>
+      <div class="lienzo"><canvas id="grafico-llegadas" role="img" aria-label="Gráfico de líneas con las reservas efectivas de cada mes de 2016. El Resort Hotel recibe 966 en junio, 967 en julio y 1.093 en agosto, por debajo de su media mensual de 1.107; su máximo es octubre, con 1.383. El City Hotel sube de 886 en enero a 2.260 en septiembre."></canvas></div>
+      <details><summary>Ver los datos en una tabla</summary><table id="datos-llegadas"></table></details>
+    </figure>
+    <p>Las llegadas al Resort no son constantes: van de 738 en enero a 1.383 en octubre. Lo relevante es
+      que su calendario no sigue al del precio, porque los meses con más reservas son los de primavera y
+      octubre. De junio a agosto se concentra el 22,8&nbsp;% de las reservas anuales del Resort, algo menos de la
+      cuarta parte que correspondería a un reparto uniforme. En el City, esa proporción es del 28,4&nbsp;%.</p>
+  </section>
+
+  <!-- ESTANCIA -->
+  <section id="estancia">
+    <h2>Se quedan más tiempo</h2>
+    <p>Lo que cambia en el Algarve es la duración de la visita. Una reserva de enero ocupaba la habitación
+      2,60 noches de media; una de junio, 5,73.</p>
+    <figure>
+      <h3>En verano, las estancias del Resort casi duplican las del invierno; las del City rondan las tres noches todo el año</h3>
+      <p class="medida">Noches por reserva efectiva, media según el mes de llegada. 2016.</p>
+      <div class="lienzo"><canvas id="grafico-estancia" role="img" aria-label="Gráfico de líneas con las noches por reserva de cada mes de 2016. El Resort Hotel sube de 2,60 noches en enero a 5,73 en junio y sigue por encima de 5 hasta septiembre. El City Hotel se mueve entre 2,53 noches en enero y 3,21 en agosto."></canvas></div>
+      <details><summary>Ver los datos en una tabla</summary><table id="datos-estancia"></table></details>
+    </figure>
+    <p>En conjunto, el Resort pasa de 2,95 noches por reserva en invierno (enero, febrero y diciembre) a 5,46
+      en verano. Con estancias tan largas, ese 22,8&nbsp;% de las reservas reúne el 30,8&nbsp;% de las noches del año.
+      Septiembre prolonga el patrón, con 5,11 noches, aunque la tarifa mediana ya ha bajado a 92&nbsp;€.</p>
+  </section>
+
+  <!-- PATRÓN SEMANAL -->
+  <section id="patron">
+    <h2>Dos formas de viajar</h2>
+    <p>El día de llegada ayuda a describir esa diferencia. En el City, la combinación más frecuente es llegar
+      el viernes y quedarse dos noches (1.337 reservas), seguida de llegar el jueves y quedarse tres
+      (1.206). Ambas terminan en domingo.</p>
+    <figure>
+      <h3>En el City destaca el fin de semana; en el Resort, la semana completa, sobre todo de sábado a sábado</h3>
+      <p class="medida">Reservas efectivas según el día de llegada y las noches de estancia. El área de cada
+        círculo es proporcional al porcentaje sobre el total anual de su hotel. 2016.</p>
+      <div class="paneles">
+        <div>
+          <p class="panel"><span class="marca city"></span>City Hotel</p>
+          <div class="lienzo"><canvas id="patron-city" role="img" aria-label="Gráfico de burbujas del City Hotel. Los círculos mayores son viernes con dos noches, 6,0 % de las reservas, y jueves con tres noches, 5,4 %. Las estancias de siete noches son escasas."></canvas></div>
+        </div>
+        <div>
+          <p class="panel"><span class="marca resort"></span>Resort Hotel</p>
+          <div class="lienzo"><canvas id="patron-resort" role="img" aria-label="Gráfico de burbujas del Resort Hotel. Las estancias de siete noches destacan todos los días, sobre todo con llegada en sábado, 3,4 % de las reservas. También abundan las de una noche."></canvas></div>
+        </div>
+      </div>
+      <details><summary>Ver los datos en una tabla</summary><div id="datos-patron"></div></details>
+    </figure>
+    <p>En el Resort, las estancias de siete noches suponen el 14,1&nbsp;% de las reservas, frente al
+      2,7&nbsp;% en el City. Una de cada cuatro empieza en sábado (456 de 1.874). No es su única pauta: las
+      de una sola noche alcanzan el 24,5&nbsp;%.</p>
+    <p>El contraste es compatible con escapadas urbanas en Lisboa y vacaciones por semanas en el Algarve,
+      aunque estas tablas no recogen el motivo del viaje.</p>
+  </section>
+
+  <!-- CONCLUSIÓN -->
+  <section id="conclusion">
+    <h2>Conclusión</h2>
+    <p>En 2016, el Resort recibió en verano menos reservas que de marzo a mayo (3.026 frente a 3.963), pero más
+      largas y mucho más caras. Respecto a enero, la estancia media se multiplicó por 2,2 en junio y la
+      tarifa mediana, por 4,4 en agosto.</p>
+    <p>En Lisboa el año es más uniforme. La estancia no se aleja de las tres noches. La tarifa sí sube, un
+      49&nbsp;% entre enero y septiembre, aunque ese aumento queda muy lejos del que registra el Algarve.</p>
+    <table class="resumen">
+      <caption>Cuánto cambia cada hotel a lo largo de 2016</caption>
+      <thead>
+        <tr><td></td>
+          <th scope="col"><span class="marca city"></span>City Hotel</th>
+          <th scope="col"><span class="marca resort"></span>Resort Hotel</th></tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">Tarifa mediana, del mes más bajo al más alto</th>
+          <td><strong>×&nbsp;1,5</strong>De 78,30 a 117&nbsp;€</td>
+          <td><strong>×&nbsp;4,4</strong>De 45 a 197,94&nbsp;€</td></tr>
+        <tr><th scope="row">Noches por reserva, del mes más bajo al más alto</th>
+          <td><strong>×&nbsp;1,3</strong>De 2,53 a 3,21</td>
+          <td><strong>×&nbsp;2,2</strong>De 2,60 a 5,73</td></tr>
+        <tr><th scope="row">Parte de las reservas anuales que llega en verano</th>
+          <td><strong>28,4&nbsp;%</strong>6.287 de 22.138</td>
+          <td><strong>22,8&nbsp;%</strong>3.026 de 13.289</td></tr>
+      </tbody>
+    </table>
+    <p>Los datos sugieren, por tanto, que la temporada alta del Resort se reconoce en la duración y el precio
+      de cada reserva más que en el número de llegadas.</p>
+  </section>
+
+  <!-- LIMITACIONES Y METODOLOGÍA -->
+  <section id="metodologia">
+    <h2>Limitaciones y metodología</h2>
+    <ul>
+      <li><strong>No se puede hablar de ocupación.</strong> Los datos no indican cuántas habitaciones tiene
+        cada hotel. Unas estancias largas pueden llenarlo con menos llegadas, de modo que recibir menos
+        reservas no equivale a estar más vacío.</li>
+      <li><strong>Se cuentan reservas.</strong> El número de personas alojadas no figura en las tablas
+        utilizadas.</li>
+      <li><strong>El precio incluye reservas canceladas.</strong> La ADR se refiere a la habitación, no a
+        cada huésped, y su mediana se calcula sobre 55.625 reservas. Los otros tres gráficos usan solo las
+        35.427 efectivas.</li>
+      <li><strong>Las noches se asignan al mes de llegada</strong>, aunque la estancia termine en el
+        siguiente.</li>
+      <li><strong>Son dos hoteles y un solo año.</strong> Los resultados describen estos casos y no permiten
+        generalizar a Lisboa o al Algarve ni establecer causas.</li>
+    </ul>
+    <p>En toda la página, «verano» designa los meses de junio, julio y agosto. En el patrón semanal se ha
+      interpretado que el día 1 es el lunes, porque la tabla no lo especifica.</p>
+    <p>El análisis exploratorio y las tablas agregadas se hicieron en R. La página está escrita en HTML, CSS y
+      JavaScript, con gráficos de Chart.js, y se desarrolló con el apoyo de Claude Code.</p>
+    <p><strong>Fuente de los datos:</strong> Antonio, N., de Almeida, A. y Nunes, L. (2019). Hotel booking
+      demand datasets. <em>Data in Brief</em>, 22, 41-49.
+      <a href="https://doi.org/10.1016/j.dib.2018.11.126">doi.org/10.1016/j.dib.2018.11.126</a></p>
+  </section>
+
+</main>
+
+<!-- Datos incrustados: copia literal de los CSV de data/, para abrir la página sin servidor.
+     El navegador no ejecuta estos bloques; los lee la función cargar(). -->
+<script type="text/csv" id="csv-limpieza">
+"paso","eliminadas","restantes","motivo"
+"Datos originales",NA,119390,"Reservas de jul-2015 a ago-2017"
+"adults < 5",16,119374,"Valores inverosímiles (hasta 55 adultos)"
+"children < 5 y babies < 5",3,119371,"Valores aislados (10 niños; 9 y 10 bebés)"
+"Menores sin adultos",223,119148,"Inconsistencia lógica (decisión propia)"
+"adr > 0 y adr < 1000",1939,117209,"1 negativa, 1.937 a 0 € y 1 de 5.400 €"
+"0 noches o 0 personas",31,117178,"Estancias o reservas vacías"
+</script>
+
+<script type="text/csv" id="csv-adr_mes_2016">
+"hotel","mes_num","adr_mediana","adr_q1","adr_q3","reservas"
+"City Hotel",1,78.3,69.6,87,1317
+"City Hotel",2,79,70.03,87,2315
+"City Hotel",3,85,71.1,103,2992
+"City Hotel",4,96.49,81.08,115,3510
+"City Hotel",5,109.65,90,130,3599
+"City Hotel",6,110.34,90.67,128.4,3878
+"City Hotel",7,107.95,89.25,135.9,3068
+"City Hotel",8,115,94.5,140,3322
+"City Hotel",9,117,95,140,3818
+"City Hotel",10,108,90,123.21,4148
+"City Hotel",11,89,75,106,3054
+"City Hotel",12,88,74.8,109.8,2420
+"Resort Hotel",1,45,38,57.1,855
+"Resort Hotel",2,54,40,70,1491
+"Resort Hotel",3,54.9,41.4,73,1735
+"Resort Hotel",4,68,54,85,1827
+"Resort Hotel",5,69.3,54.5,85,1758
+"Resort Hotel",6,95.69,72,129,1341
+"Resort Hotel",7,159.38,117.19,194,1421
+"Resort Hotel",8,197.94,157.21,230,1670
+"Resort Hotel",9,92,74,134.4,1511
+"Resort Hotel",10,62.29,49.21,78,1943
+"Resort Hotel",11,48,37.8,61.42,1302
+"Resort Hotel",12,62.2,44,84,1330
+</script>
+
+<script type="text/csv" id="csv-movimiento_mes_2016">
+"hotel","mes_num","llegadas","noches","estancia_media"
+"City Hotel",1,886,2239,2.53
+"City Hotel",2,1397,3797,2.72
+"City Hotel",3,1895,5753,3.04
+"City Hotel",4,1980,5721,2.89
+"City Hotel",5,2167,6189,2.86
+"City Hotel",6,2163,5792,2.68
+"City Hotel",7,2038,6465,3.17
+"City Hotel",8,2086,6686,3.21
+"City Hotel",9,2260,6329,2.8
+"City Hotel",10,2205,6371,2.89
+"City Hotel",11,1703,5059,2.97
+"City Hotel",12,1358,4191,3.09
+"Resort Hotel",1,738,1922,2.6
+"Resort Hotel",2,1086,3141,2.89
+"Resort Hotel",3,1371,4353,3.18
+"Resort Hotel",4,1307,4672,3.57
+"Resort Hotel",5,1285,5337,4.15
+"Resort Hotel",6,966,5532,5.73
+"Resort Hotel",7,967,5323,5.5
+"Resort Hotel",8,1093,5664,5.18
+"Resort Hotel",9,1058,5407,5.11
+"Resort Hotel",10,1383,5249,3.8
+"Resort Hotel",11,1029,3693,3.59
+"Resort Hotel",12,1006,3280,3.26
+</script>
+
+<script type="text/csv" id="csv-patron_semanal_2016">
+"hotel","dia_llegada","duracion","reservas"
+"City Hotel",1,"1",638
+"City Hotel",1,"2",755
+"City Hotel",1,"3",868
+"City Hotel",1,"4",800
+"City Hotel",1,"5",229
+"City Hotel",1,"6",80
+"City Hotel",1,"7",105
+"City Hotel",1,"8+",55
+"City Hotel",2,"1",664
+"City Hotel",2,"2",622
+"City Hotel",2,"3",665
+"City Hotel",2,"4",368
+"City Hotel",2,"5",150
+"City Hotel",2,"6",97
+"City Hotel",2,"7",93
+"City Hotel",2,"8+",47
+"City Hotel",3,"1",824
+"City Hotel",3,"2",608
+"City Hotel",3,"3",500
+"City Hotel",3,"4",592
+"City Hotel",3,"5",219
+"City Hotel",3,"6",54
+"City Hotel",3,"7",88
+"City Hotel",3,"8+",28
+"City Hotel",4,"1",748
+"City Hotel",4,"2",548
+"City Hotel",4,"3",1206
+"City Hotel",4,"4",487
+"City Hotel",4,"5",224
+"City Hotel",4,"6",50
+"City Hotel",4,"7",61
+"City Hotel",4,"8+",30
+"City Hotel",5,"1",747
+"City Hotel",5,"2",1337
+"City Hotel",5,"3",1050
+"City Hotel",5,"4",367
+"City Hotel",5,"5",187
+"City Hotel",5,"6",48
+"City Hotel",5,"7",51
+"City Hotel",5,"8+",27
+"City Hotel",6,"1",616
+"City Hotel",6,"2",710
+"City Hotel",6,"3",677
+"City Hotel",6,"4",435
+"City Hotel",6,"5",214
+"City Hotel",6,"6",74
+"City Hotel",6,"7",114
+"City Hotel",6,"8+",31
+"City Hotel",7,"1",458
+"City Hotel",7,"2",511
+"City Hotel",7,"3",726
+"City Hotel",7,"4",634
+"City Hotel",7,"5",392
+"City Hotel",7,"6",99
+"City Hotel",7,"7",89
+"City Hotel",7,"8+",41
+"Resort Hotel",1,"1",401
+"Resort Hotel",1,"2",414
+"Resort Hotel",1,"3",256
+"Resort Hotel",1,"4",278
+"Resort Hotel",1,"5",143
+"Resort Hotel",1,"6",126
+"Resort Hotel",1,"7",290
+"Resort Hotel",1,"8+",259
+"Resort Hotel",2,"1",569
+"Resort Hotel",2,"2",318
+"Resort Hotel",2,"3",126
+"Resort Hotel",2,"4",151
+"Resort Hotel",2,"5",96
+"Resort Hotel",2,"6",68
+"Resort Hotel",2,"7",237
+"Resort Hotel",2,"8+",177
+"Resort Hotel",3,"1",560
+"Resort Hotel",3,"2",198
+"Resort Hotel",3,"3",187
+"Resort Hotel",3,"4",213
+"Resort Hotel",3,"5",175
+"Resort Hotel",3,"6",51
+"Resort Hotel",3,"7",173
+"Resort Hotel",3,"8+",121
+"Resort Hotel",4,"1",476
+"Resort Hotel",4,"2",177
+"Resort Hotel",4,"3",558
+"Resort Hotel",4,"4",333
+"Resort Hotel",4,"5",127
+"Resort Hotel",4,"6",59
+"Resort Hotel",4,"7",283
+"Resort Hotel",4,"8+",164
+"Resort Hotel",5,"1",337
+"Resort Hotel",5,"2",546
+"Resort Hotel",5,"3",335
+"Resort Hotel",5,"4",121
+"Resort Hotel",5,"5",87
+"Resort Hotel",5,"6",48
+"Resort Hotel",5,"7",198
+"Resort Hotel",5,"8+",134
+"Resort Hotel",6,"1",604
+"Resort Hotel",6,"2",394
+"Resort Hotel",6,"3",203
+"Resort Hotel",6,"4",144
+"Resort Hotel",6,"5",113
+"Resort Hotel",6,"6",66
+"Resort Hotel",6,"7",456
+"Resort Hotel",6,"8+",195
+"Resort Hotel",7,"1",314
+"Resort Hotel",7,"2",193
+"Resort Hotel",7,"3",127
+"Resort Hotel",7,"4",226
+"Resort Hotel",7,"5",139
+"Resort Hotel",7,"6",129
+"Resort Hotel",7,"7",237
+"Resort Hotel",7,"8+",179
+</script>
+
+<script>
+/* ---------- 1. Utilidades ---------- */
+
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+               'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+// Escribe un número a la española: 1234.5 -> «1.234,5»
+const formato = (n, decimales = 0) => n.toLocaleString('es-ES', {
+  minimumFractionDigits: decimales, maximumFractionDigits: decimales, useGrouping: 'always'
+});
+
+// Convierte un CSV en una lista de objetos. Los textos van entre comillas y pueden contener comas.
+function leerCSV(texto) {
+  const [cabecera, ...filas] = texto.trim().split(/\r?\n/).map(linea =>
+    [...linea.matchAll(/(?:^|,)(?:"([^"]*)"|([^,]*))/g)].map(m => m[1] ?? m[2]));
+  return filas.map(f => Object.fromEntries(cabecera.map((col, i) => [col, f[i]])));
+}
+
+// En esta versión los datos no se piden con fetch: están en los bloques «text/csv» de más arriba
+async function cargar(nombre) {
+  return leerCSV(document.getElementById(`csv-${nombre}`).textContent);
+}
+
+// Añade una fila a una tabla. La primera celda es el encabezado de la fila.
+function anadirFila(cuerpo, celdas, columnasNumericas) {
+  const fila = cuerpo.insertRow();
+  celdas.forEach((texto, i) => {
+    const celda = document.createElement(i === 0 ? 'th' : 'td');
+    if (i === 0) celda.scope = 'row';
+    if (columnasNumericas.includes(i)) celda.className = 'num';
+    celda.textContent = texto;
+    fila.append(celda);
+  });
+}
+
+/* ---------- 2. Tabla de limpieza ---------- */
+
+function tablaLimpieza(datos) {
+  const sinCodigo = ['Datos originales', 'Menores sin adultos'];   // no son condiciones de código
+  const cuerpo = document.querySelector('#tabla-limpieza tbody');
+  for (const d of datos) {
+    const eliminadas = d.eliminadas === 'NA' ? '–' : formato(+d.eliminadas);
+    anadirFila(cuerpo, [d.paso, d.motivo, eliminadas, formato(+d.restantes)], [2, 3]);
+    if (!sinCodigo.includes(d.paso)) {
+      const celda = cuerpo.lastElementChild.cells[0];
+      celda.classList.add('codigo');
+      // Espacios de no separación alrededor de < y >, para que «children < 5» no se parta en móvil
+      celda.textContent = d.paso.replace(/ ([<>]) /g, '\u00a0$1\u00a0');
+    }
+  }
+}
+
+/* ---------- 3. Piezas comunes de los gráficos mensuales ---------- */
+
+// Cada hotel tiene siempre el mismo color y la misma forma de marcador
+const HOTELES = [
+  { nombre: 'City Hotel',   color: '#2B6CB0', forma: 'circle' },
+  { nombre: 'Resort Hotel', color: '#DD6B20', forma: 'rect' }
+];
+const TINTA = '#1A202C', GRIS = '#4A5568', LINEA = '#E2E8F0', BANDA = '#F4F6F8';
+
+const esMovil = () => window.matchMedia('(max-width: 599px)').matches;
+
+Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+Chart.defaults.font.size = 13;
+Chart.defaults.color = GRIS;
+Chart.defaults.animation = false;
+Chart.defaults.maintainAspectRatio = false;
+Chart.defaults.plugins.legend.display = false;   // los nombres van junto a las líneas
+Object.assign(Chart.defaults.plugins.tooltip, {
+  backgroundColor: '#fff', borderColor: '#CBD5E0', borderWidth: 1, padding: 10,
+  titleColor: TINTA, bodyColor: TINTA, footerColor: GRIS, footerFont: { weight: 'normal' },
+  usePointStyle: true, boxPadding: 5
+});
+
+// Extensión de Chart.js que sombrea junio, julio y agosto por detrás de las líneas
+const bandaVerano = {
+  id: 'bandaVerano',
+  beforeDatasetsDraw({ ctx, chartArea, scales: { x } }) {
+    const medioMes = (x.getPixelForValue(1) - x.getPixelForValue(0)) / 2;
+    const izquierda = x.getPixelForValue(5) - medioMes;
+    const ancho = medioMes * 6;
+    ctx.save();
+    ctx.fillStyle = BANDA;
+    ctx.fillRect(izquierda, chartArea.top, ancho, chartArea.height);
+    ctx.fillStyle = GRIS;
+    ctx.font = `12px ${Chart.defaults.font.family}`;
+    ctx.textAlign = 'center';
+    ctx.fillText('verano', izquierda + ancho / 2, chartArea.top - 8);
+    ctx.restore();
+  }
+};
+
+// Extensión de Chart.js que escribe textos junto a un punto de la línea.
+// Cada nota indica: serie (0 City, 1 Resort), mes (0-11), texto, desplazamiento (dx, dy) y alineación.
+// Si la nota es el nombre del hotel, va en negrita y precedida de su marcador.
+const notas = {
+  id: 'notas',
+  afterDatasetsDraw(grafico, _, { lista = [] }) {
+    const { ctx } = grafico;
+    ctx.save();
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    for (const nota of lista) {
+      const n = esMovil() ? { ...nota, ...nota.movil } : nota;
+      const punto = grafico.getDatasetMeta(n.serie).data[n.mes];
+      const x = punto.x + (n.dx ?? 0), y = punto.y + (n.dy ?? 0);
+      ctx.font = `${n.nombre ? 700 : 400} ${n.nombre ? 14 : 13}px ${Chart.defaults.font.family}`;
+      ctx.textAlign = n.alinear ?? 'center';
+      ctx.strokeStyle = '#fff';           // halo blanco: separa el texto de las líneas
+      ctx.lineWidth = 4;
+      ctx.strokeText(n.texto, x, y);
+      ctx.fillStyle = TINTA;
+      ctx.fillText(n.texto, x, y);
+      if (n.nombre) {
+        const ancho = ctx.measureText(n.texto).width;
+        const inicio = x - { left: 0, center: ancho / 2, right: ancho }[ctx.textAlign];
+        ctx.fillStyle = HOTELES[n.serie].color;
+        Chart.helpers.drawPoint(ctx, { pointStyle: HOTELES[n.serie].forma, radius: 5, borderWidth: 0 }, inicio - 11, y);
+      }
+    }
+    ctx.restore();
+  }
+};
+
+// Extensión de Chart.js que traza una línea gris horizontal de referencia con su texto debajo, a la derecha
+const referencia = {
+  id: 'referencia',
+  beforeDatasetsDraw({ ctx, chartArea, scales: { y } }, _, { valor, texto, dy, dyMovil }) {
+    if (!valor) return;
+    const altura = y.getPixelForValue(valor);
+    ctx.save();
+    ctx.strokeStyle = '#718096';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(chartArea.left, altura);
+    ctx.lineTo(chartArea.right, altura);
+    ctx.stroke();
+    ctx.fillStyle = GRIS;
+    ctx.font = `13px ${Chart.defaults.font.family}`;
+    ctx.textAlign = 'right';
+    ctx.fillText(texto, chartArea.right, altura + (esMovil() ? dyMovil : dy));
+    ctx.restore();
+  }
+};
+
+// Dibuja una variable mensual con una línea por hotel y rellena su tabla desplegable
+function graficoMensual({ id, datos, columna, maximo, paso, decimales, unidad, anotaciones, pie, lineaReferencia }) {
+  const filasDe = hotel => datos.filter(d => d.hotel === hotel).sort((a, b) => a.mes_num - b.mes_num);
+  const series = HOTELES.map(h => filasDe(h.nombre).map(d => +d[columna]));
+  const conUnidad = v => `${formato(v, decimales)} ${unidad}`;
+
+  new Chart(`grafico-${id}`, {
+    type: 'line',
+    data: {
+      labels: MESES,
+      datasets: HOTELES.map((h, i) => ({
+        label: h.nombre, data: series[i],
+        borderColor: h.color, backgroundColor: h.color, borderWidth: 2.5,
+        pointStyle: h.forma, pointRadius: 4, pointHoverRadius: 6,
+        pointBorderColor: '#fff', pointBorderWidth: 1
+      }))
+    },
+    options: {
+      interaction: { mode: 'index', intersect: false },   // basta con pasar por encima del mes
+      layout: { padding: { top: 24, right: 12 } },
+      scales: {
+        x: {
+          offset: true,
+          grid: { display: false }, border: { color: '#A0AEC0' },
+          ticks: { autoSkip: false, maxRotation: 0,
+                   callback: i => esMovil() ? MESES[i][0].toUpperCase() : MESES[i].slice(0, 3) }
+        },
+        y: {
+          min: 0, max: maximo,
+          grid: { color: LINEA, drawTicks: false }, border: { display: false },
+          ticks: { stepSize: paso, padding: 8, callback: v => formato(v) }
+        }
+      },
+      plugins: {
+        notas: { lista: anotaciones },
+        referencia: lineaReferencia,
+        tooltip: { callbacks: {
+          label: c => ` ${c.dataset.label}: ${conUnidad(c.raw)}`,
+          footer: pie && (puntos => pie(puntos[0].dataIndex, filasDe))
+        } }
+      }
+    },
+    plugins: [bandaVerano, referencia, notas]
+  });
+
+  const tabla = document.getElementById(`datos-${id}`);
+  tabla.innerHTML = `<thead><tr><th scope="col">Mes</th>${HOTELES.map(h =>
+    `<th scope="col" class="num">${h.nombre} (${unidad})</th>`).join('')}</tr></thead><tbody></tbody>`;
+  MESES.forEach((mes, i) =>
+    anadirFila(tabla.tBodies[0], [mes, ...series.map(s => formato(s[i], decimales))], [1, 2]));
+}
+
+/* ---------- 4. Patrón semanal: día de llegada y duración ---------- */
+
+const DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+const DURACIONES = ['1', '2', '3', '4', '5', '6', '7', '8+'];
+const PORCENTAJE_MAYOR = 6.04;   // viernes y 2 noches en el City: fija la escala común de los círculos
+
+// «destacar» decide qué círculos van en color; «rotular», cuáles llevan escrito el porcentaje,
+// que va dentro del círculo o, si no cabe, debajo
+function graficoPatron({ id, hotel, datos, destacar, rotular, rotuloDebajo }) {
+  const filas = datos.filter(d => d.hotel === hotel.nombre);
+  const total = filas.reduce((suma, d) => suma + +d.reservas, 0);
+  const puntos = filas.map(d => ({
+    x: +d.dia_llegada, y: DURACIONES.indexOf(d.duracion) + 1,
+    reservas: +d.reservas, porcentaje: 100 * d.reservas / total
+  }));
+
+  // El área (no el radio) es proporcional al porcentaje, por eso se usa la raíz cuadrada
+  const radio = ({ chart, raw }) => {
+    if (!chart.chartArea || !raw) return 0;
+    const casilla = Math.min(chart.chartArea.width / 7, chart.chartArea.height / 8);
+    return Math.sqrt(raw.porcentaje / PORCENTAJE_MAYOR) * casilla * 0.48;
+  };
+
+  const rotulos = {
+    id: 'rotulos',
+    afterDatasetsDraw(grafico) {
+      const { ctx } = grafico;
+      ctx.save();
+      ctx.font = `600 11px ${Chart.defaults.font.family}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = rotuloDebajo ? TINTA : '#fff';
+      grafico.getDatasetMeta(0).data.forEach((circulo, i) => {
+        if (!rotular(puntos[i])) return;
+        const y = rotuloDebajo ? circulo.y + circulo.options.radius + 9 : circulo.y;
+        ctx.fillText(`${formato(puntos[i].porcentaje, 1)} %`, circulo.x, y);
+      });
+      ctx.restore();
+    }
+  };
+
+  const eje = (maximo, rotulo) => ({
+    min: 0.5, max: maximo + 0.5,
+    grid: { display: false }, border: { display: false },
+    afterBuildTicks: e => { e.ticks = Array.from({ length: maximo }, (_, i) => ({ value: i + 1 })); },
+    ticks: { callback: rotulo, autoSkip: false, maxRotation: 0 }
+  });
+
+  new Chart(id, {
+    type: 'scatter',   // «bubble» no sirve: fija el radio antes de conocer el tamaño del gráfico
+    data: { datasets: [{
+      data: puntos, pointRadius: radio, pointHoverRadius: radio, pointBorderWidth: 0, pointHoverBorderWidth: 0,
+      pointBackgroundColor: ({ raw }) => raw && destacar(raw) ? hotel.color : '#BCC6D2',
+      pointHoverBackgroundColor: ({ raw }) => raw && destacar(raw) ? hotel.color : '#A0AEC0'
+    }] },
+    options: {
+      scales: {
+        x: eje(7, v => DIAS[v - 1].slice(0, 3)),
+        y: { ...eje(8, v => DURACIONES[v - 1]), title: { display: true, text: 'noches de estancia' } }
+      },
+      plugins: { tooltip: { displayColors: false, callbacks: {
+        title: ([p]) => `Llegada en ${DIAS[p.raw.x - 1]}`,
+        label: ({ raw }) => {
+          const duracion = raw.y === 8 ? '8 o más noches' : raw.y === 1 ? '1 noche' : `${raw.y} noches`;
+          return `${duracion}: ${formato(raw.reservas)} reservas (${formato(raw.porcentaje, 1)} %)`;
+        }
+      } } }
+    },
+    plugins: [rotulos]
+  });
+
+  // Tabla desplegable: una fila por duración y una columna por día
+  const tabla = document.createElement('table');
+  tabla.innerHTML = `<caption>${hotel.nombre}: número de reservas</caption><thead><tr>
+    <th scope="col">Noches</th>${DIAS.map(d => `<th scope="col" class="num">${d.slice(0, 3)}</th>`).join('')}
+    </tr></thead><tbody></tbody>`;
+  DURACIONES.forEach((duracion, i) => anadirFila(tabla.tBodies[0],
+    [duracion, ...DIAS.map((_, j) => formato(puntos.find(p => p.x === j + 1 && p.y === i + 1).reservas))],
+    [1, 2, 3, 4, 5, 6, 7]));
+  document.getElementById('datos-patron').append(tabla);
+}
+
+/* ---------- Inicio: se cargan los datos y se dibuja todo ---------- */
+
+async function iniciar() {
+  tablaLimpieza(await cargar('limpieza'));
+
+  graficoMensual({
+    id: 'precio', datos: await cargar('adr_mes_2016'), columna: 'adr_mediana',
+    maximo: 200, paso: 50, decimales: 2, unidad: '€',
+    anotaciones: [
+      { serie: 0, mes: 1, dy: -26, texto: 'City Hotel', nombre: true, movil: { dx: 14, dy: -46 } },
+      { serie: 1, mes: 4, dy: 26, texto: 'Resort Hotel', nombre: true, movil: { dy: 36 } },
+      { serie: 1, mes: 0, dy: 20, texto: 'mínimo: 45 €' },
+      { serie: 1, mes: 7, dx: 14, texto: 'máximo: 197,94 €', alinear: 'left' }
+    ],
+    // El tooltip añade entre qué tarifas está la mitad central de las reservas
+    pie: (mes, filasDe) => ['La mitad central de las reservas pagó:', ...HOTELES.map(h => {
+      const d = filasDe(h.nombre)[mes];
+      return `${h.nombre}: ${formato(+d.adr_q1, 2)}–${formato(+d.adr_q3, 2)} €`;
+    })]
+  });
+
+  const movimiento = await cargar('movimiento_mes_2016');
+  const llegadasResort = movimiento.filter(d => d.hotel === 'Resort Hotel').map(d => +d.llegadas);
+  const mediaResort = llegadasResort.reduce((a, b) => a + b) / 12;
+
+  graficoMensual({
+    id: 'llegadas', datos: movimiento, columna: 'llegadas',
+    maximo: 2500, paso: 500, decimales: 0, unidad: 'reservas',
+    lineaReferencia: { valor: mediaResort, texto: `media mensual del Resort: ${formato(mediaResort)}`, dy: 42, dyMovil: 64 },
+    anotaciones: [
+      { serie: 0, mes: 3, dy: -24, texto: 'City Hotel', nombre: true, movil: { dx: -22, dy: -34 } },
+      { serie: 1, mes: 3, dy: -22, texto: 'Resort Hotel', nombre: true, movil: { dx: 14 } },
+      { serie: 1, mes: 5, dy: 20, texto: 'junio: 966' },
+      { serie: 1, mes: 9, dy: -18, texto: 'máximo: 1.383', movil: { dx: -14 } }
+    ]
+  });
+
+  graficoMensual({
+    id: 'estancia', datos: movimiento, columna: 'estancia_media',
+    maximo: 6, paso: 1, decimales: 2, unidad: 'noches',
+    anotaciones: [
+      { serie: 0, mes: 3, dy: 26, texto: 'City Hotel', nombre: true },
+      { serie: 1, mes: 4, dx: -14, dy: -12, texto: 'Resort Hotel', nombre: true, alinear: 'right' },
+      { serie: 1, mes: 5, dx: -12, texto: 'junio: 5,73', alinear: 'right' },
+      { serie: 0, mes: 7, dy: -18, texto: 'máximo: 3,21' }
+    ]
+  });
+
+  const patron = await cargar('patron_semanal_2016');
+  // En el City se destacan las dos combinaciones más frecuentes; ambas acaban en domingo
+  const finDeSemana = p => (p.x === 5 && p.y === 2) || (p.x === 4 && p.y === 3);
+  graficoPatron({ id: 'patron-city', hotel: HOTELES[0], datos: patron,
+    destacar: finDeSemana, rotular: finDeSemana, rotuloDebajo: false });
+  // En el Resort se destacan todas las estancias de 7 noches y se rotula la que empieza en sábado
+  graficoPatron({ id: 'patron-resort', hotel: HOTELES[1], datos: patron,
+    destacar: p => p.y === 7, rotular: p => p.y === 7 && p.x === 6, rotuloDebajo: true });
+}
+
+iniciar().catch(error => {
+  console.error(error);
+  const aviso = document.getElementById('aviso');
+  aviso.textContent = 'No se han podido dibujar los gráficos. Comprueba la conexión a internet, ' +
+    'necesaria para cargar Chart.js, y vuelve a abrir la página.';
+  aviso.hidden = false;
+});
+</script>
+</body>
+</html>
